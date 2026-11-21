@@ -1,12 +1,12 @@
 import React, { createContext, useContext, useState, useEffect } from 'react'
-import { supabase } from '@/lib/supabase'
-
-const API_URL = import.meta.env.VITE_API_URL || ''
-
-interface AuthUser {
-  id: string
-  email: string
-}
+import {
+  getToken,
+  clearToken,
+  decodeUser,
+  loginRequest,
+  registerRequest,
+  type AuthUser,
+} from '@/lib/auth'
 
 interface SignupFullParams {
   boutiqueName: string
@@ -31,57 +31,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) {
-        setUser({ id: session.user.id, email: session.user.email! })
-      }
-      setLoading(false)
-    })
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) {
-        setUser({ id: session.user.id, email: session.user.email! })
-      } else {
-        setUser(null)
-      }
-    })
-
-    return () => subscription.unsubscribe()
+    const stored = decodeUser(getToken())
+    if (!stored) clearToken()
+    setUser(stored)
+    setLoading(false)
   }, [])
 
   const login = async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
-    if (error) throw error
+    const u = await loginRequest(email, password)
+    setUser(u)
   }
 
   const signup = async (email: string, password: string) => {
-    const { error } = await supabase.auth.signUp({ email, password })
-    if (error) throw error
+    const u = await registerRequest({ email, password })
+    setUser(u)
   }
 
-  // Full signup: creates Supabase auth user + calls backend to set boutique name & phone
+  // Full signup: creates the business + owner user in one backend call.
   const signupFull = async ({ boutiqueName, email, password, whatsappNumber }: SignupFullParams) => {
-    const { data, error } = await supabase.auth.signUp({ email, password })
-    if (error) throw error
-
-    // If session is immediately available (email confirmation disabled), call backend
-    const token = data.session?.access_token
-    if (token) {
-      await fetch(`${API_URL}/api/business/signup`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ boutiqueName, whatsappPhoneNumber: whatsappNumber }),
-      })
-    }
-    // If no session (email confirmation required), backend will auto-provision on first login
-    // and the boutique name can be updated from settings later
+    const u = await registerRequest({ boutiqueName, email, password, whatsappNumber })
+    setUser(u)
   }
 
   const logout = async () => {
-    await supabase.auth.signOut()
+    clearToken()
     setUser(null)
   }
 

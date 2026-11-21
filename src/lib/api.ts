@@ -1,10 +1,9 @@
-import { supabase } from './supabase'
+import { getToken as getStoredToken } from './auth'
 
 const API_URL = import.meta.env.VITE_API_URL || ''
 
 async function getToken() {
-  const { data } = await supabase.auth.getSession()
-  return data.session?.access_token
+  return getStoredToken()
 }
 
 /** The api* helpers throw Error(responseBody) — pull the readable message out of it. */

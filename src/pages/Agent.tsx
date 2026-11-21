@@ -2,7 +2,7 @@ import { useEffect, useState, useRef, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { apiGet, apiPost } from '@/lib/api'
-import { supabase } from '@/lib/supabase'
+import { getToken } from '@/lib/auth'
 import { Button } from '@/components/ui/button'
 import {
   Sparkles,
@@ -183,8 +183,7 @@ export default function Agent() {
 
     try {
       const API_URL = import.meta.env.VITE_API_URL || ''
-      const { data } = await supabase.auth.getSession()
-      const token = data.session?.access_token
+      const token = getToken()
 
       const response = await fetch(`${API_URL}/api/agent/speak`, {
         method: 'POST',
