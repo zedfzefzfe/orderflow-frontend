@@ -1,4 +1,7 @@
-const API_URL = import.meta.env.VITE_API_URL || ''
+// Production always talks to the Railway backend; VITE_API_URL overrides only in dev.
+const API_URL = import.meta.env.PROD
+  ? 'https://orderflow-backend-production-9d9d.up.railway.app'
+  : (import.meta.env.VITE_API_URL || 'http://localhost:3001')
 const TOKEN_KEY = 'orderflow_token'
 
 export interface AuthUser {

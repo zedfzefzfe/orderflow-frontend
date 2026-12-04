@@ -182,7 +182,9 @@ export default function Agent() {
     setIsDone(false)
 
     try {
-      const API_URL = import.meta.env.VITE_API_URL || ''
+      const API_URL = import.meta.env.PROD
+        ? 'https://orderflow-backend-production-9d9d.up.railway.app'
+        : (import.meta.env.VITE_API_URL || 'http://localhost:3001')
       const token = getToken()
 
       const response = await fetch(`${API_URL}/api/agent/speak`, {
