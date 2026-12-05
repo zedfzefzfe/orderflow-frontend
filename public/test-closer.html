@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testeur Closer Backend</title>
+<style>
+:root{
+  --bg:#f3efe8; --surface:#fff; --ink:#232019; --muted:#8c8373; --line:#e4ddd0;
+  --accent:#0f6e5c; --client:#0f6e5c; --agent:#f0ece3; --warn:#b4471f;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#13100c; --surface:#1c1915; --ink:#ece6da; --muted:#9b9585; --line:#322d25;
+  --accent:#43c9ac; --client:#2f8d78; --agent:#262219; --warn:#e3885f;
+  color-scheme:dark;
+}}
+*{box-sizing:border-box} html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,sans-serif;
+  display:flex;flex-direction:column;align-items:center;line-height:1.45}
+.app{width:100%;max-width:640px;height:100%;display:flex;flex-direction:column;
+  background:var(--surface);border-left:1px solid var(--line);border-right:1px solid var(--line)}
+header{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.title{font-weight:700;font-size:1.05rem}
+.title small{display:block;font-weight:400;font-size:.72rem;color:var(--muted)}
+.spacer{flex:1}
+.pill{font-size:.72rem;color:var(--muted);background:var(--agent);border:1px solid var(--line);
+  border-radius:999px;padding:4px 10px;font-variant-numeric:tabular-nums}
+button{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:9px;
+  padding:7px 12px;font-size:.82rem;cursor:pointer;font-family:inherit}
+button:hover{border-color:var(--accent)}
+.send{background:var(--accent);color:#fff;border:0;font-weight:600;padding:0 18px;height:44px}
+.send:disabled{opacity:.5}
+.chat{flex:1;overflow-y:auto;padding:18px 16px;display:flex;flex-direction:column;gap:10px;background:var(--bg)}
+.empty{margin:auto;text-align:center;color:var(--muted);max-width:340px;font-size:.9rem}
+.bubble{max-width:82%;padding:9px 13px;border-radius:15px;font-size:.95rem;white-space:pre-wrap;word-wrap:break-word}
+.me{align-self:flex-end;background:var(--client);color:#fff;border-bottom-right-radius:4px}
+.ai{align-self:flex-start;background:var(--agent);border:1px solid var(--line);border-bottom-left-radius:4px}
+.meta{align-self:flex-start;font-size:.68rem;color:var(--muted);margin-top:-5px;padding-left:4px}
+.typing{align-self:flex-start;color:var(--muted);font-style:italic;font-size:.85rem}
+.err{align-self:center;background:#fdeadf;color:var(--warn);border:1px solid var(--warn);
+  border-radius:10px;padding:10px 13px;font-size:.82rem;max-width:92%;white-space:pre-wrap}
+footer{border-top:1px solid var(--line);padding:10px 14px;display:flex;gap:8px;align-items:flex-end}
+textarea{flex:1;min-height:44px;max-height:120px;border:1px solid var(--line);border-radius:12px;
+  padding:11px;font-family:inherit;font-size:.95rem;background:var(--surface);color:var(--ink);resize:none}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="title">Closer Ouaddi — test backend <small>parle à ton vrai backend, sans WhatsApp</small></div>
+    <div class="spacer"></div>
+    <div class="pill" id="cost">—</div>
+    <button id="reset">🗑 Nouvelle conv</button>
+  </header>
+  <div class="chat" id="chat">
+    <div class="empty" id="empty">
+      Écris comme un client, ex. <b>« salam, bghit n3ref taman dyal rideaux »</b>.<br><br>
+      La réponse vient de <b>ton backend déployé</b> (closer + mémoire). Continue la conversation : il se souvient.
+    </div>
+  </div>
+  <footer>
+    <textarea id="input" placeholder="Message du client..." rows="1"></textarea>
+    <button class="send" id="send">Envoyer</button>
+  </footer>
+</div>
+
+<script>
+// ── Pré-rempli pour toi — rien à changer ───────────────────────────────────────
+const BACKEND     = "https://orderflow-backend-production-9d9d.up.railway.app";
+const SECRET      = "ouaddi_30b2a78da2a646a48caad717";
+const BUSINESS_ID = "88846639-fcd0-4c62-8d01-3f761b222ed6";
+// Un numéro de test aléatoire par session → conversation fraîche à chaque ouverture.
+let PHONE = "212600" + Math.floor(100000 + Math.random() * 900000);
+
+const $ = s => document.querySelector(s);
+let busy = false, totIn = 0, totOut = 0;
+
+$("#send").onclick = send;
+$("#reset").onclick = () => { PHONE = "212600" + Math.floor(100000 + Math.random()*900000); totIn=0; totOut=0; render([]); cost(); };
+$("#input").addEventListener("keydown", e => { if(e.key==="Enter" && !e.shiftKey){ e.preventDefault(); send(); }});
+$("#input").addEventListener("input", e => { e.target.style.height="auto"; e.target.style.height=Math.min(e.target.scrollHeight,120)+"px"; });
+
+const msgs = [];
+function render(){
+  const c = $("#chat"); c.innerHTML = "";
+  if(msgs.length===0){ c.appendChild($("#empty")); return; }
+  for(const m of msgs){
+    const d = document.createElement("div");
+    if(m.err){ d.className="err"; d.textContent=m.content; }
+    else { d.className = "bubble " + (m.role==="me"?"me":"ai"); d.textContent=m.content; }
+    c.appendChild(d);
+    if(m.usage){ const u=document.createElement("div"); u.className="meta";
+      u.textContent = m.usage.input+" in → "+m.usage.output+" out · "+(m.model||""); c.appendChild(u); }
+  }
+  c.scrollTop = c.scrollHeight;
+}
+function cost(){ $("#cost").textContent = totIn+"→"+totOut+" tok"; }
+
+async function send(){
+  const t = $("#input").value.trim();
+  if(!t || busy) return;
+  $("#input").value=""; $("#input").style.height="auto";
+  msgs.push({role:"me", content:t}); render();
+  busy=true; $("#send").disabled=true;
+  const typing=document.createElement("div"); typing.className="typing"; typing.textContent="le closer écrit…";
+  $("#chat").appendChild(typing); $("#chat").scrollTop=$("#chat").scrollHeight;
+
+  try{
+    const res = await fetch(BACKEND + "/api/closer/test", {
+      method:"POST",
+      headers:{ "Content-Type":"application/json", "X-Closer-Secret":SECRET },
+      body: JSON.stringify({ businessId:BUSINESS_ID, phone:PHONE, message:t }),
+    });
+    typing.remove();
+    const data = await res.json().catch(()=>({error:"réponse non-JSON"}));
+    if(!res.ok){ msgs.push({err:true, content:"Erreur "+res.status+" : "+(data.error||JSON.stringify(data))}); render(); }
+    else {
+      totIn += data.usage?.input||0; totOut += data.usage?.output||0; cost();
+      msgs.push({role:"ai", content:data.reply||"(vide)", usage:data.usage, model:data.model}); render();
+    }
+  }catch(err){
+    typing.remove();
+    msgs.push({err:true, content:"Connexion impossible au backend.\n\nSi tu as ouvert le fichier en double-clic et que ça bloque (CORS), ouvre-le via un petit serveur :\n1) mets le fichier dans un dossier\n2) ouvre un terminal dedans\n3) tape : npx serve\n4) ouvre l'adresse http://localhost:3000"});
+    render();
+  }
+  busy=false; $("#send").disabled=false;
+}
+</script>
+</body>
+</html>
