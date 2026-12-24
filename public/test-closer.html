@@ -88,6 +88,7 @@ function render(){
   for(const m of msgs){
     const d = document.createElement("div");
     if(m.err){ d.className="err"; d.textContent=m.content; }
+    else if(m.img){ d.className="bubble ai"; const im=document.createElement("img"); im.src=m.img; im.style.maxWidth="150px"; im.style.borderRadius="10px"; im.style.display="block"; im.onerror=()=>{im.replaceWith(Object.assign(document.createElement("span"),{textContent:"🖼️ photo"}))}; d.appendChild(im); }
     else { d.className = "bubble " + (m.role==="me"?"me":"ai"); d.textContent=m.content; }
     c.appendChild(d);
     if(m.usage){ const u=document.createElement("div"); u.className="meta";
@@ -118,7 +119,8 @@ async function send(){
     else {
       totIn += data.usage?.input||0; totOut += data.usage?.output||0; cost();
       const parts=(data.reply||"(vide)").split("[[SPLIT]]").map(s=>s.trim()).filter(Boolean);
-      parts.forEach((p,i)=>msgs.push({role:"ai", content:p, usage:i===parts.length-1?data.usage:undefined, model:i===parts.length-1?data.model:undefined})); render();
+      parts.forEach((p,i)=>msgs.push({role:"ai", content:p, usage:i===parts.length-1?data.usage:undefined, model:i===parts.length-1?data.model:undefined}));
+      (data.photoUrls||[]).forEach(u=>msgs.push({role:"ai", img:u})); render();
     }
   }catch(err){
     typing.remove();
