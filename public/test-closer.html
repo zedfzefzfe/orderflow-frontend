@@ -117,7 +117,8 @@ async function send(){
     if(!res.ok){ msgs.push({err:true, content:"Erreur "+res.status+" : "+(data.error||JSON.stringify(data))}); render(); }
     else {
       totIn += data.usage?.input||0; totOut += data.usage?.output||0; cost();
-      msgs.push({role:"ai", content:data.reply||"(vide)", usage:data.usage, model:data.model}); render();
+      const parts=(data.reply||"(vide)").split("[[SPLIT]]").map(s=>s.trim()).filter(Boolean);
+      parts.forEach((p,i)=>msgs.push({role:"ai", content:p, usage:i===parts.length-1?data.usage:undefined, model:i===parts.length-1?data.model:undefined})); render();
     }
   }catch(err){
     typing.remove();
