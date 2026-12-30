@@ -137,10 +137,23 @@ async function boot() {
 function fresh() {
   conv = crypto.randomUUID(); msgs = []; editing = null; $('msg').value = FIRST; card({}, 'en_cours'); spent = 0; cost(); draw();
 }
-// Same split as on WhatsApp: the answer, then the question in its own message.
+// Same split as on WhatsApp: the value, the price, then the question.
 function bubbles(t) {
   const m = t.trim().match(/^([\s\S]*(?:[.!?؟…]|\p{Extended_Pictographic}\uFE0F?))\s+([^\n]+[?؟](?:\s*\p{Extended_Pictographic}\uFE0F?)?)$/u);
-  return m ? [m[1].trim(), m[2].trim()] : [t.trim()];
+  const answer = m ? m[1].trim() : t.trim(), out = [answer];
+  const s = answer.split(/(?<=[.!?؟…])\s+/);
+  if (answer.length > 120 && s.length > 1) {
+    const price = s.findIndex((x, i) => i > 0 && /\d\s*(DH|dirhams?|درهم)/i.test(x));
+    let cut = price;
+    if (cut < 0) { // no price: cut near the middle
+      let len = 0;
+      cut = s.findIndex((x) => (len += x.length) >= answer.length / 2) + 1;
+      if (cut < 1 || cut >= s.length) cut = s.length - 1;
+    }
+    out.splice(0, 1, s.slice(0, cut).join(' '), s.slice(cut).join(' '));
+  }
+  if (m) out.push(m[2].trim());
+  return out;
 }
 function draw(waiting) {
   const log = $('log'); log.replaceChildren();
