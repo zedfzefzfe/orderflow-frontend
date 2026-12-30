@@ -82,7 +82,7 @@ nav{display:none}
       <form id="form"><textarea id="msg" rows="1" placeholder="Écris comme un client…" aria-label="Message du client"></textarea><button class="pri" id="send">Envoyer</button></form>
     </div>
     <aside>
-      <section><h2>Fiche du lead</h2><span id="status">En cours</span><dl id="card"></dl></section>
+      <section><h2>Fiche du lead</h2><span id="status">En cours</span><dl id="card"></dl><p id="cost" style="margin:12px 0 0"></p></section>
       <section><h2>Corrections apprises (<span id="count">0</span>)</h2><p id="none">Clique sur « Corriger » sous une réponse et écris ce que l'agent aurait dû dire. Il s'en servira dans toutes les prochaines conversations.</p><ul id="lessons"></ul></section>
       <section><h2>Consignes de l'agent</h2><p>Prix, infos sur les motos, conditions de crédit, ton. Modifie puis enregistre.</p>
         <textarea id="prompt" aria-label="Consignes de l'agent" spellcheck="false"></textarea>
@@ -106,7 +106,7 @@ const TRY = ['NS400Z', 'Je veux des infos sur la N250', 'سلام، بغيت م�
 const STATUS = {en_cours:'En cours', hot:'🔥 Hot', a_verifier:'⚠️ À vérifier', non_eligible:'Non éligible crédit'};
 const FIELDS = [['modele','Modèle'],['paiement','Paiement'],['situation','Situation'],['nom','Nom'],['ville','Ville'],['telephone','Téléphone']];
 
-let conv, msgs = [], busy = false, saved = '', editing = null, sayTimer;
+let spent = 0, conv, msgs = [], busy = false, saved = '', editing = null, sayTimer;
 
 async function api(method, path, body) {
   let res;
@@ -127,7 +127,7 @@ async function boot() {
 
 // ── conversation
 function fresh() {
-  conv = crypto.randomUUID(); msgs = []; editing = null; $('msg').value = FIRST; card({}, 'en_cours'); draw();
+  conv = crypto.randomUUID(); msgs = []; editing = null; $('msg').value = FIRST; card({}, 'en_cours'); spent = 0; cost(); draw();
 }
 function draw(waiting) {
   const log = $('log'); log.replaceChildren();
@@ -170,7 +170,7 @@ async function ask(path, message) {
     const d = await api('POST', '/api/bajaj-agent' + path, message ? {conversationId: conv, message} : {conversationId: conv});
     if (d.silent) msgs.push({note: true, text: "Pas de réponse : l'agent est arrêté pour ce lead. Aucun crédit IA utilisé."});
     else {
-      msgs.push({id: d.messageId, text: d.reply}); card(d.card, d.status);
+      msgs.push({id: d.messageId, text: d.reply}); card(d.card, d.status); cost(d.costUsd);
       if (d.closed) msgs.push({note: true, text: "Lead non éligible : l'agent s'arrête ici. Il ne répondra plus, sauf si le client écrit « cash »."});
     }
   } catch (e) {
@@ -184,6 +184,7 @@ $('new').onclick = fresh;
 $('try').append(...TRY.map(t => { const b = el('button', '', t); b.type = 'button'; b.onclick = () => { if (!busy) ask('/chat', t); }; return b; }));
 
 // ── card + training
+function cost(add) { spent += add || 0; $('cost').textContent = 'Coût IA de cette conversation : ' + spent.toFixed(4).replace('.', ',') + ' $'; }
 function card(c, s) {
   $('status').textContent = STATUS[s] || s; $('status').dataset.s = s;
   $('card').replaceChildren(...FIELDS.flatMap(([k, n]) => [el('dt', '', n), el('dd', c[k] ? '' : 'nil', c[k] || 'pas encore')]));
