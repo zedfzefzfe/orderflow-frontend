@@ -51,8 +51,7 @@ li button{min-height:32px;padding:3px 10px;font-size:14px;margin-top:6px}
 #prompt{height:340px;font-size:15px;line-height:1.5}
 #say{font-size:15px;color:var(--ok);margin-left:4px}
 #login{max-width:380px;width:calc(100% - 32px);margin:9vh auto;background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px}
-#login label{display:block;margin:12px 0 4px;font-weight:600}#login .pri{width:100%;margin-top:18px}
-#lerr{color:var(--no);margin:12px 0 0}
+#lerr{margin:12px 0 0}
 nav{display:none}
 @media(max-width:860px){
  nav{display:flex;background:#fff;border-bottom:1px solid var(--line)}
@@ -63,14 +62,10 @@ nav{display:none}
 </head>
 <body>
 
-<form id="login" hidden>
+<div id="login" hidden>
   <h1>Agent Bajaj</h1>
-  <p style="color:var(--muted);margin:6px 0 0">Connecte-toi avec ton compte admin OrderFlow.</p>
-  <label for="email">Email</label><input id="email" type="email" autocomplete="username" required>
-  <label for="pass">Mot de passe</label><input id="pass" type="password" autocomplete="current-password" required>
-  <button class="pri" id="enter">Se connecter</button>
   <p id="lerr" role="alert"></p>
-</form>
+</div>
 
 <div id="app" hidden>
   <header>
@@ -99,7 +94,9 @@ nav{display:none}
 {
 const LOCAL = ['localhost','127.0.0.1'].includes(location.hostname);
 const API = LOCAL ? 'http://localhost:3001' : 'https://orderflow-backend-production-9d9d.up.railway.app';
-const KEY = 'orderflow_token'; // same login as the OrderFlow dashboard
+// The private link carries the key after #. It is remembered on this device.
+let key = decodeURIComponent(location.hash.slice(1));
+try { if (key) localStorage.setItem('bajaj_agent_key', key); else key = localStorage.getItem('bajaj_agent_key') || ''; } catch {}
 const $ = id => document.getElementById(id);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 
@@ -113,7 +110,7 @@ let conv, msgs = [], busy = false, saved = '', editing = null, sayTimer;
 async function api(method, path, body) {
   let res;
   try {
-    res = await fetch(API + path, {method, headers: {'Content-Type':'application/json', Authorization:'Bearer ' + (localStorage.getItem(KEY) || '')}, body: body ? JSON.stringify(body) : undefined});
+    res = await fetch(API + path, {method, headers: {'Content-Type':'application/json', 'X-Agent-Key': key}, body: body ? JSON.stringify(body) : undefined});
   } catch { throw new Error('Connexion au serveur impossible. Réessaie dans un instant.'); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) { const e = new Error(data.error || 'Erreur ' + res.status); e.code = res.status; throw e; }
@@ -124,15 +121,8 @@ function show(app) { $('app').hidden = !app; $('login').hidden = app; }
 
 async function boot() {
   try { training(await api('GET', '/api/bajaj-agent/training'), true); show(true); if (!conv) fresh(); }
-  catch (e) { show(false); if (e.code !== 401) $('lerr').textContent = e.message; }
+  catch (e) { show(false); $('lerr').textContent = e.code === 401 ? 'Ouvre cette page avec ton lien privé complet.' : e.message; }
 }
-
-$('login').onsubmit = async ev => {
-  ev.preventDefault(); $('lerr').textContent = ''; $('enter').disabled = true;
-  try { const d = await api('POST', '/api/auth/login', {email: $('email').value.trim(), password: $('pass').value}); localStorage.setItem(KEY, d.token); $('pass').value = ''; await boot(); }
-  catch (e) { $('lerr').textContent = e.message; }
-  $('enter').disabled = false;
-};
 
 // ── conversation
 function fresh() {
@@ -179,7 +169,6 @@ async function ask(path, message) {
     msgs.push({id: d.messageId, text: d.reply}); card(d.card, d.status);
   } catch (e) {
     msgs = back; msgs.push({err: true, text: e.message}); if (message) $('msg').value = message;
-    if (e.code === 401) show(false);
   }
   busy = false; $('send').disabled = $('new').disabled = false; draw(); $('msg').focus();
 }
