@@ -137,13 +137,18 @@ async function boot() {
 function fresh() {
   conv = crypto.randomUUID(); msgs = []; editing = null; $('msg').value = FIRST; card({}, 'en_cours'); spent = 0; cost(); draw();
 }
+// Same split as on WhatsApp: the answer, then the question in its own message.
+function bubbles(t) {
+  const m = t.trim().match(/^([\s\S]*(?:[.!?؟…]|\p{Extended_Pictographic}\uFE0F?))\s+([^\n]+[?؟](?:\s*\p{Extended_Pictographic}\uFE0F?)?)$/u);
+  return m ? [m[1].trim(), m[2].trim()] : [t.trim()];
+}
 function draw(waiting) {
   const log = $('log'); log.replaceChildren();
   if (!msgs.length && !waiting) log.append(el('p', 'wait', 'Le premier message est déjà prêt, comme dans la pub. Appuie sur Envoyer.'));
   msgs.forEach((m, i) => {
     if (m.note) { log.append(el('div', 'note', m.text)); return; }
     if (m.err) { log.append(el('div', 'err', m.text)); return; }
-    log.append(el('div', 'b ' + (m.me ? 'me' : 'ai'), m.text));
+    for (const part of m.me ? [m.text] : bubbles(m.text)) log.append(el('div', 'b ' + (m.me ? 'me' : 'ai'), part));
     if (m.me) return;
     if (editing === m) { log.append(editor(m)); return; }
     const act = el('div', 'act');
