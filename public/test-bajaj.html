@@ -25,7 +25,7 @@ header .sp{flex:1}header button{color:var(--ink)}#send,.act button{flex:none}
 main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,1fr)}
 .chat{display:flex;flex-direction:column;min-height:0;background:var(--wall)}
 #log{flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:8px}
-.b{max-width:80%;padding:9px 12px;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 1px 1px #0002}
+.b{max-width:80%;padding:9px 12px;border-radius:12px;white-space:pre-wrap;unicode-bidi:plaintext;overflow-wrap:anywhere;box-shadow:0 1px 1px #0002}
 .me{align-self:flex-end;background:var(--me);border-top-right-radius:3px}
 .ai{align-self:flex-start;background:#fff;border-top-left-radius:3px}
 .act{align-self:flex-start;display:flex;gap:6px;margin-bottom:6px}
@@ -33,6 +33,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.25fr) min
 .fix{align-self:stretch;background:#fff;border:2px solid var(--blue);border-radius:12px;padding:12px;margin-bottom:8px}
 .fix label{font-weight:600;display:block;margin-bottom:6px}.row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
 .err{align-self:center;background:#fff1f0;color:var(--no);border:1px solid #f1b4af;border-radius:10px;padding:9px 13px;font-size:15px}
+.note{align-self:center;background:#fff7e0;color:#6b4e00;border-radius:10px;padding:8px 13px;font-size:15px;text-align:center;max-width:90%}
 .wait{align-self:flex-start;color:#6b6254;font-size:15px}
 .try{display:flex;gap:8px;overflow-x:auto;padding:8px 14px 0;background:#f4f1ec}
 .try button{flex:none;font-size:14px;min-height:36px;padding:5px 12px;border-radius:99px}
@@ -100,10 +101,10 @@ try { if (key) localStorage.setItem('bajaj_agent_key', key); else key = localSto
 const $ = id => document.getElementById(id);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 
-const FIRST = 'Salam, bghit ma3loumat 3la les motos Bajaj 🏍️';
-const TRY = ['NS400Z, ch7al taman?', 'Chno lfer9 bin N250 w NS400Z?', 'B crédit', 'Ana CDI 3 snin', 'Ana militaire', 'Cash', 'Ma3ndich permis', 'Ch7al la vitesse max?', 'Ch7al f chhar?', 'Wach nta robot?'];
+const FIRST = "Bonjour, je veux plus d'informations sur les motos Bajaj";
+const TRY = ['NS400Z', 'Je veux des infos sur la N250', 'سلام، بغيت معلومات على NS400Z', 'Salam, ch7al NS400Z?', 'Cash', 'Crédit', 'CDI depuis 3 ans', 'CDI, 6 mois', 'Militaire', 'Auto-entrepreneur', 'Quelle est la mensualité ?', 'Yassine, Rabat, 0600000000'];
 const STATUS = {en_cours:'En cours', hot:'🔥 Hot', a_verifier:'⚠️ À vérifier', non_eligible:'Non éligible crédit'};
-const FIELDS = [['modele','Modèle'],['paiement','Paiement'],['situation','Situation'],['permis','Permis'],['delai','Achat'],['nom','Nom'],['ville','Ville']];
+const FIELDS = [['modele','Modèle'],['paiement','Paiement'],['situation','Situation'],['nom','Nom'],['ville','Ville'],['telephone','Téléphone']];
 
 let conv, msgs = [], busy = false, saved = '', editing = null, sayTimer;
 
@@ -132,6 +133,7 @@ function draw(waiting) {
   const log = $('log'); log.replaceChildren();
   if (!msgs.length && !waiting) log.append(el('p', 'wait', 'Le premier message est déjà prêt, comme dans la pub. Appuie sur Envoyer.'));
   msgs.forEach((m, i) => {
+    if (m.note) { log.append(el('div', 'note', m.text)); return; }
     if (m.err) { log.append(el('div', 'err', m.text)); return; }
     log.append(el('div', 'b ' + (m.me ? 'me' : 'ai'), m.text));
     if (m.me) return;
@@ -139,7 +141,7 @@ function draw(waiting) {
     const act = el('div', 'act');
     const fix = el('button', '', m.fixed ? 'Corrigé ✓' : 'Corriger'); fix.disabled = busy || !!m.fixed; fix.onclick = () => { editing = m; draw(); $('good').focus(); };
     act.append(fix);
-    if (i === msgs.length - 1) { const r = el('button', '', 'Refaire'); r.disabled = busy; r.onclick = () => ask('/retry', null); act.append(r); }
+    if (msgs.slice(i + 1).every(x => x.note)) { const r = el('button', '', 'Refaire'); r.disabled = busy; r.onclick = () => ask('/retry', null); act.append(r); }
     log.append(act);
   });
   if (waiting) log.append(el('div', 'wait', "L'agent écrit…"));
@@ -162,11 +164,15 @@ async function ask(path, message) {
   if (busy) return; busy = true; $('send').disabled = $('new').disabled = true; editing = null;
   msgs = msgs.filter(m => !m.err);
   const back = msgs.slice();
-  if (message) msgs.push({me: true, text: message}); else if (msgs.length && !msgs[msgs.length-1].me) msgs.pop();
+  if (message) msgs.push({me: true, text: message}); else { while (msgs.length && msgs[msgs.length-1].note) msgs.pop(); if (msgs.length && !msgs[msgs.length-1].me) msgs.pop(); }
   draw(true);
   try {
     const d = await api('POST', '/api/bajaj-agent' + path, message ? {conversationId: conv, message} : {conversationId: conv});
-    msgs.push({id: d.messageId, text: d.reply}); card(d.card, d.status);
+    if (d.silent) msgs.push({note: true, text: "Pas de réponse : l'agent est arrêté pour ce lead. Aucun crédit IA utilisé."});
+    else {
+      msgs.push({id: d.messageId, text: d.reply}); card(d.card, d.status);
+      if (d.closed) msgs.push({note: true, text: "Lead non éligible : l'agent s'arrête ici. Il ne répondra plus, sauf si le client écrit « cash »."});
+    }
   } catch (e) {
     msgs = back; msgs.push({err: true, text: e.message}); if (message) $('msg').value = message;
   }
