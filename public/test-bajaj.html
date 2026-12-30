@@ -49,6 +49,7 @@ dd.nil{font-weight:400;color:#94a0ab}
 ul{list-style:none;margin:0;padding:0}li{border-top:1px solid var(--line);padding:10px 0;font-size:15px}li:first-child{border:0}
 li q{quotes:none}li .no{color:var(--muted);text-decoration:line-through}li .yes{color:var(--ok);font-weight:600}
 li button{min-height:32px;padding:3px 10px;font-size:14px;margin-top:6px}
+fieldset{border:0;padding:0;margin:14px 0}legend{font-weight:600;padding:0;margin-bottom:4px}fieldset label{display:flex;gap:9px;align-items:center;min-height:38px}fieldset input{width:19px;height:19px;flex:none}#livesay{font-size:15px;align-self:center}
 #prompt{height:340px;font-size:15px;line-height:1.5}
 #say{font-size:15px;color:var(--ok);margin-left:4px}
 #login{max-width:380px;width:calc(100% - 32px);margin:9vh auto;background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px}
@@ -70,7 +71,7 @@ nav{display:none}
 
 <div id="app" hidden>
   <header>
-    <div><h1>Agent Bajaj</h1><p>Mode test : rien n'est envoyé sur WhatsApp</p></div>
+    <div><h1>Agent Bajaj</h1><p>La conversation à gauche est un test : rien n'est envoyé sur WhatsApp</p></div>
     <span class="sp"></span>
     <button id="new">Nouvelle conversation</button>
   </header>
@@ -82,6 +83,13 @@ nav{display:none}
       <form id="form"><textarea id="msg" rows="1" placeholder="Écris comme un client…" aria-label="Message du client"></textarea><button class="pri" id="send">Envoyer</button></form>
     </div>
     <aside>
+      <section><h2>WhatsApp</h2><p id="wa">Vérification…</p>
+        <fieldset id="modes"><legend>L'agent répond à</legend>
+          <label><input type="radio" name="mode" value="off"> Personne (arrêté)</label>
+          <label><input type="radio" name="mode" value="test"> Mes numéros de test seulement</label>
+          <label><input type="radio" name="mode" value="on"> Tous les leads venus des pubs</label></fieldset>
+        <label for="phones">Mes numéros de test (séparés par une virgule)</label><input id="phones" inputmode="tel" placeholder="0612345678">
+        <div class="row"><button class="pri" id="golive">Enregistrer</button><span id="livesay" role="status"></span></div></section>
       <section><h2>Fiche du lead</h2><span id="status">En cours</span><dl id="card"></dl><p id="cost" style="margin:12px 0 0"></p></section>
       <section><h2>Corrections apprises (<span id="count">0</span>)</h2><p id="none">Clique sur « Corriger » sous une réponse et écris ce que l'agent aurait dû dire. Il s'en servira dans toutes les prochaines conversations.</p><ul id="lessons"></ul></section>
       <section><h2>Consignes de l'agent</h2><p>Prix, infos sur les motos, conditions de crédit, ton. Modifie puis enregistre.</p>
@@ -121,7 +129,7 @@ async function api(method, path, body) {
 function show(app) { $('app').hidden = !app; $('login').hidden = app; }
 
 async function boot() {
-  try { training(await api('GET', '/api/bajaj-agent/training'), true); show(true); if (!conv) fresh(); }
+  try { training(await api('GET', '/api/bajaj-agent/training'), true); show(true); if (!conv) fresh(); live(true); }
   catch (e) { show(false); $('lerr').textContent = e.code === 401 ? 'Ouvre cette page avec ton lien privé complet.' : e.message; }
 }
 
@@ -201,6 +209,24 @@ function training(d, first) {
     return li;
   }));
 }
+// ── WhatsApp
+const LIVE = '/api/bajaj-agent/live';
+async function live(fill) {
+  try {
+    const d = await api('GET', LIVE);
+    $('wa').textContent = d.linked ? (d.connected ? '✅ Numéro relié. ' : '⚠️ Numéro relié, mais WhatsApp est déconnecté. ') + d.leads + ' lead(s) reçus.' : 'Pas encore relié : scanne le QR dans OrderFlow, avec le compte « Bajaj Maroc ».';
+    if (fill) { document.querySelector(`[name=mode][value=${d.mode}]`).checked = true; $('phones').value = d.testPhones.join(', '); }
+  } catch (e) { $('wa').textContent = e.message; }
+}
+$('golive').onclick = async () => {
+  const want = document.querySelector('[name=mode]:checked').value, out = $('livesay');
+  $('golive').disabled = true;
+  try {
+    await api('PUT', LIVE, {mode: want, testPhones: $('phones').value.split(/[,;\n]/).map(x => x.trim()).filter(Boolean)});
+    out.style.color = 'var(--ok)'; out.textContent = {off: 'Agent arrêté.', test: 'Il répond seulement à tes numéros.', on: 'En ligne pour les leads des pubs.'}[want];
+  } catch (e) { out.style.color = 'var(--no)'; out.textContent = e.message; }
+  $('golive').disabled = false;
+};
 function say(t, bad) { clearTimeout(sayTimer); $('say').textContent = t; $('say').style.color = bad ? 'var(--no)' : ''; if (!bad) sayTimer = setTimeout(() => $('say').textContent = '', 4000); }
 async function savePrompt(value, done) {
   $('save').disabled = true;
